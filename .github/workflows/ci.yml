@@ -6,7 +6,7 @@ on:
   workflow_call:
     inputs:
       version:
-        description: Số phiên bản ghi vào DTool.exe
+        description: Số phiên bản ghi vào QuickTool.exe
         type: string
         required: true
 
@@ -32,7 +32,7 @@ jobs:
         with:
           global-json-file: global.json
       - name: C#
-        run: dotnet format DTool.slnx --verify-no-changes
+        run: dotnet format QuickTool.slnx --verify-no-changes
       - name: XAML
         run: |
           dotnet tool restore
@@ -50,25 +50,25 @@ jobs:
         with:
           global-json-file: global.json
       - name: Build
-        run: dotnet build DTool.slnx -c Release
+        run: dotnet build QuickTool.slnx -c Release
       - name: Test
         env:
           # Máy này dùng một lần rồi bỏ, nên được phép đổi thử cài đặt thật của Windows.
-          DTOOL_CHANGE_SYSTEM: 1
-        run: dotnet test DTool.slnx -c Release --no-build
-      - name: Đóng gói DTool.exe
+          QUICKTOOL_CHANGE_SYSTEM: 1
+        run: dotnet test QuickTool.slnx -c Release --no-build
+      - name: Đóng gói QuickTool.exe
         run: |
           $version = if ($env:VERSION) { "-p:Version=$env:VERSION" }
-          dotnet publish src/DTool.App -c Release -o out $version
+          dotnet publish src/QuickTool.App -c Release -o out $version
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          (Get-Item out/DTool.exe).VersionInfo | Format-List ProductVersion, FileVersion
-      - name: Bấm thử vào DTool.exe
+          (Get-Item out/QuickTool.exe).VersionInfo | Format-List ProductVersion, FileVersion
+      - name: Bấm thử vào QuickTool.exe
         env:
-          DTOOL_EXE: ${{ github.workspace }}\out\DTool.exe
-          DTOOL_SCREENSHOTS: ${{ github.workspace }}\anh
+          QUICKTOOL_EXE: ${{ github.workspace }}\out\QuickTool.exe
+          QUICKTOOL_SCREENSHOTS: ${{ github.workspace }}\anh
         run: |
           (New-Object -ComObject Shell.Application).MinimizeAll()
-          dotnet test tests/DTool.E2E -c Release --no-build
+          dotnet test tests/QuickTool.E2E -c Release --no-build
       - name: Giữ ảnh chụp giao diện
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -77,11 +77,11 @@ jobs:
           path: anh
           if-no-files-found: ignore
           retention-days: 7
-      - name: Giữ DTool.exe cho bước phát hành
+      - name: Giữ QuickTool.exe cho bước phát hành
         if: inputs.version
         uses: actions/upload-artifact@v7
         with:
-          name: DTool
-          path: out/DTool.exe
+          name: QuickTool
+          path: out/QuickTool.exe
           if-no-files-found: error
           retention-days: 1

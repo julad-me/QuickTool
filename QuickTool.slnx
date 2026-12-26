@@ -1,0 +1,12 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/QuickTool.App/QuickTool.App.csproj" />
+    <Project Path="src/QuickTool.Core/QuickTool.Core.csproj" />
+    <Project Path="src/QuickTool.Windows/QuickTool.Windows.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/QuickTool.E2E/QuickTool.E2E.csproj" />
+    <Project Path="tests/QuickTool.Tests/QuickTool.Tests.csproj" />
+    <Project Path="tests/QuickTool.Windows.Tests/QuickTool.Windows.Tests.csproj" />
+  </Folder>
+</Solution>

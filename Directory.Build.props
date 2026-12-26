@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
-    <RootNamespace>DTool</RootNamespace>
+    <RootNamespace>QuickTool</RootNamespace>
     <DebugType>embedded</DebugType>
     <!-- Dùng cho các project gọi API của Windows 11. -->
     <WindowsFramework>net10.0-windows10.0.22000.0</WindowsFramework>

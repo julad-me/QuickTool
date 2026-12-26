@@ -1,8 +1,8 @@
 # Windows cho phép app đổi những cài đặt nào
 
-Danh sách những gì DTool đã làm, và những gì đã xét nhưng chưa làm. Hãy đọc trước khi thêm cài đặt mới.
+Danh sách những gì QuickTool đã làm, và những gì đã xét nhưng chưa làm. Hãy đọc trước khi thêm cài đặt mới.
 
-## Đã có trong DTool
+## Đã có trong QuickTool
 
 "Có tài liệu" nghĩa là Microsoft mô tả cách này chính thức, nên ít khả năng hỏng sau một bản cập nhật Windows.
 
