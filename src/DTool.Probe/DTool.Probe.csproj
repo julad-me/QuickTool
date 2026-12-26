@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <AssemblyName>dtool-probe</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Công cụ dòng lệnh không cần dữ liệu ngôn ngữ. Không bật cho DTool.App: WPF cần đọc culture "en-us" và sẽ lỗi. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../DTool.Core/DTool.Core.csproj" />
+  </ItemGroup>
+</Project>

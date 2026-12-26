@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <!-- Không ghi "-windows" để phần logic kiểm thử được trên mọi hệ điều hành. -->
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+</Project>
