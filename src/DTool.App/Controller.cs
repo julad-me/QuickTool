@@ -17,7 +17,10 @@ public sealed class Controller(ISystemSettings system, LogicStore store)
         string? warning = null;
         var saved = store.Load(out var broken);
         if (broken is not null) warning = $"File logic bị hỏng. DTool đã tạo lại từ đầu và giữ file cũ tại {broken}";
-        if (saved is not null) Logics = saved;
+        if (saved is not null)
+        {
+            Logics = saved;
+        }
         else
         {
             try { Save(Logic.Defaults(await ReadAsync())); }

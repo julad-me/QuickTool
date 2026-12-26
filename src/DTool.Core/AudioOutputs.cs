@@ -66,8 +66,11 @@ public static class AudioOutputs
             throw new NotSupportedException("Bản Windows này không còn cách đổi đầu ra âm thanh mà DTool dùng (IPolicyConfig).", e);
         }
         for (var role = 0; role < RoleCount; role++)
+        {
             if (defaults[role] is { } id)
                 Marshal.ThrowExceptionForHR(policy.SetDefaultEndpoint(id, role));
+        }
+
         return Wait.Until(() => Defaults() == defaults, timeout);
     }
 

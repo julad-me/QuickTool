@@ -15,8 +15,19 @@ Gỡ app: bỏ chọn "Khởi động cùng Windows", chọn **Thoát DTool**, r
 Cần .NET SDK 10. Build được trên Windows và Linux:
 
     dotnet publish src/DTool.App -c Release -o out
-    dotnet test tests/DTool.Tests
+    dotnet test DTool.slnx
 
 - `src/DTool.Core`: đọc và đổi HDR, âm thanh; lưu và chạy logic. Phần đổi âm thanh dùng `IPolicyConfig`, không có tài liệu chính thức.
 - `src/DTool.App`: khay, bảng nút, cửa sổ cài đặt.
 - `src/DTool.Probe`: công cụ dòng lệnh để thử HDR và âm thanh.
+
+Sửa format trước khi mở PR:
+
+    dotnet format DTool.slnx
+    dotnet tool restore
+    dotnet xstyler --recursive --directory src --config Settings.XamlStyler
+
+## CI và phát hành
+
+- Mỗi PR chạy **CI**: kiểm tra format C# và XAML, build, test, đóng gói `DTool.exe`.
+- Phát hành: vào tab **Actions > Release > Run workflow**, chọn nhánh `main` và phần cần tăng của số phiên bản. Quy trình này chỉ chạy tay và từ chối mọi nhánh khác.
