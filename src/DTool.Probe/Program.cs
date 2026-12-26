@@ -87,7 +87,10 @@ int Audio(string query)
 {
     var outputs = AudioOutputs.List();
     AudioOutput output;
-    if (int.TryParse(query, out var n) && n >= 1 && n <= outputs.Count) output = outputs[n - 1];
+    if (int.TryParse(query, out var n) && n >= 1 && n <= outputs.Count)
+    {
+        output = outputs[n - 1];
+    }
     else
     {
         var matches = outputs.Where(o => o.Name.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();

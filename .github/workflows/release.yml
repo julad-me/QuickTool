@@ -1,0 +1,80 @@
+name: Release
+
+# Chỉ chạy tay: tab Actions > Release > Run workflow, trên nhánh main.
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Tăng phần nào của số phiên bản so với bản trước
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+jobs:
+  version:
+    name: Tính số phiên bản
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.next.outputs.version }}
+    steps:
+      - name: Chỉ phát hành từ main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Chỉ phát hành được từ nhánh main, nhưng đang chọn $GITHUB_REF_NAME."
+          exit 1
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - id: next
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          last=$(git tag --list 'v[0-9]*' --sort=-v:refname | head -n 1)
+          if [ -z "$last" ]; then
+            # Chưa phát hành lần nào: dùng số trong Directory.Build.props.
+            next=$(sed -n 's|.*<Version>\(.*\)</Version>.*|\1|p' Directory.Build.props)
+          else
+            IFS=. read -r major minor patch <<< "${last#v}"
+            case "$BUMP" in
+              major) next="$((major + 1)).0.0" ;;
+              minor) next="$major.$((minor + 1)).0" ;;
+              *) next="$major.$minor.$((patch + 1))" ;;
+            esac
+          fi
+          echo "Bản trước: ${last:-chưa có}. Bản này: $next" | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "version=$next" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Kiểm tra
+    needs: version
+    uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  publish:
+    name: Tạo bản phát hành
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: DTool
+      - name: Tạo thẻ và bản phát hành
+        run: |
+          sha256sum DTool.exe | tee DTool.exe.sha256
+          gh release create "v$VERSION" DTool.exe DTool.exe.sha256 \
+            --target "$GITHUB_SHA" --title "DTool $VERSION" --generate-notes

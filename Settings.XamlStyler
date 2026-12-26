@@ -1,0 +1,14 @@
+{
+  "AttributesTolerance": 3,
+  "KeepFirstAttributeOnSameLine": true,
+  "MaxAttributeCharactersPerLine": 120,
+  "MaxAttributesPerLine": 8,
+  "PutAttributeOrderRuleGroupsOnSeparateLines": false,
+  "ReorderGridChildren": false,
+  "ReorderCanvasChildren": false,
+  "ReorderSetters": 0,
+  "EnableAttributeReordering": false,
+  "SpaceBeforeClosingSlash": true,
+  "ThicknessSeparator": 2,
+  "IndentSize": 4
+}

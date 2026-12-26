@@ -1,0 +1,69 @@
+name: CI
+
+# Chạy cho mọi PR. Quy trình phát hành cũng gọi lại file này để bản phát hành đúng là bản đã qua kiểm tra.
+on:
+  pull_request:
+  workflow_call:
+    inputs:
+      version:
+        description: Số phiên bản ghi vào DTool.exe
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  format:
+    name: Format
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: C#
+        run: dotnet format DTool.slnx --verify-no-changes
+      - name: XAML
+        run: |
+          dotnet tool restore
+          dotnet xstyler --passive --recursive --directory src --config Settings.XamlStyler
+
+  test:
+    name: Build và test
+    runs-on: windows-2025
+    timeout-minutes: 20
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Build
+        run: dotnet build DTool.slnx -c Release
+      - name: Test
+        run: dotnet test DTool.slnx -c Release --no-build
+      - name: Đóng gói DTool.exe
+        run: |
+          $version = if ($env:VERSION) { "-p:Version=$env:VERSION" }
+          dotnet publish src/DTool.App -c Release -p:DebugType=none -o out $version
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          (Get-Item out/DTool.exe).VersionInfo | Format-List ProductVersion, FileVersion
+      - name: Giữ DTool.exe cho bước phát hành
+        if: inputs.version
+        uses: actions/upload-artifact@v7
+        with:
+          name: DTool
+          path: out/DTool.exe
+          if-no-files-found: error
+          retention-days: 1
