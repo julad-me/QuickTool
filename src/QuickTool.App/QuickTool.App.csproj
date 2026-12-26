@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>$(WindowsFramework)</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <AssemblyName>QuickTool</AssemblyName>
+    <StartupObject>QuickTool.Program</StartupObject>
+    <!-- App.xaml là trang thường, vì hàm Main nằm trong Program.cs. -->
+    <EnableDefaultApplicationDefinition>false</EnableDefaultApplicationDefinition>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- WPF0001: ThemeMode còn được đánh dấu thử nghiệm. -->
+    <NoWarn>$(NoWarn);WPF0001</NoWarn>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../QuickTool.Core/QuickTool.Core.csproj" />
+    <ProjectReference Include="../QuickTool.Windows/QuickTool.Windows.csproj" />
+    <Resource Include="app.ico" />
+  </ItemGroup>
+</Project>

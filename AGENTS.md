@@ -1,45 +1,45 @@
 # Hướng dẫn cho agent
 
-DTool là app khay hệ thống cho Windows 11: đổi các cài đặt nằm sâu (HDR, đầu ra âm thanh, tần số quét...) bằng 1-2 lần bấm. App dùng cho một người, không cần quyền quản trị, không gửi dữ liệu đi đâu.
+QuickTool là app khay hệ thống cho Windows 11: đổi các cài đặt nằm sâu (HDR, đầu ra âm thanh, tần số quét...) bằng 1-2 lần bấm. App dùng cho một người, không cần quyền quản trị, không gửi dữ liệu đi đâu.
 
 Ưu tiên số một của chủ dự án: **người dùng phải thao tác ít nhất có thể**. Khi thêm tính năng, hãy đếm số lần bấm.
 
-Tên app là DTool, tên repo là QuickTool.
+Tới hết bản 0.3.0, app có tên DTool. `src/QuickTool.App/OldName.cs` nhận lại cấu hình của tên cũ, và là chỗ duy nhất trong app còn giữ tên đó.
 
 ## Lệnh
 
-Cần .NET SDK 10. Trên Ubuntu: `apt-get install -y dotnet-sdk-10.0`. Linux build được mọi project nhưng chỉ chạy được `DTool.Tests`, các test còn lại tự bỏ qua.
+Cần .NET SDK 10. Trên Ubuntu: `apt-get install -y dotnet-sdk-10.0`. Linux build được mọi project nhưng chỉ chạy được `QuickTool.Tests`, các test còn lại tự bỏ qua.
 
 ```sh
-dotnet build DTool.slnx -c Release
-dotnet test DTool.slnx -c Release
-dotnet publish src/DTool.App -c Release -o out     # ra out/DTool.exe
+dotnet build QuickTool.slnx -c Release
+dotnet test QuickTool.slnx -c Release
+dotnet publish src/QuickTool.App -c Release -o out     # ra out/QuickTool.exe
 
 # CI kiểm tra format, nên chạy ba lệnh này trước khi commit
-dotnet format DTool.slnx
+dotnet format QuickTool.slnx
 dotnet tool restore
 dotnet xstyler --recursive --directory src --config Settings.XamlStyler
 ```
 
-`DTool.exe --demo` mở app với một máy giả có đủ thiết bị và không đổi gì trên máy thật. Dùng nó để xem giao diện.
+`QuickTool.exe --demo` mở app với một máy giả có đủ thiết bị và không đổi gì trên máy thật. Dùng nó để xem giao diện.
 
 ## Cấu trúc
 
 | Thư mục | Việc |
 | --- | --- |
-| `src/DTool.Core` | Kiểu `Setting`, chạy và hoàn tác logic, đọc ghi cấu hình. Không gọi Windows, nên test được ở mọi nơi. |
-| `src/DTool.Windows` | Mỗi file đọc và đổi một nhóm cài đặt qua API của Windows. |
-| `src/DTool.App` | Giao diện WPF: biểu tượng taskbar, bảng nút, menu, phím tắt, các cửa sổ. |
-| `tests/DTool.Tests` | Test phần lõi. |
-| `tests/DTool.Windows.Tests` | Đổi thử từng cài đặt trên máy thật rồi trả lại. |
-| `tests/DTool.E2E` | Bấm chuột và gõ phím vào `DTool.exe` đã đóng gói. |
+| `src/QuickTool.Core` | Kiểu `Setting`, chạy và hoàn tác logic, đọc ghi cấu hình. Không gọi Windows, nên test được ở mọi nơi. |
+| `src/QuickTool.Windows` | Mỗi file đọc và đổi một nhóm cài đặt qua API của Windows. |
+| `src/QuickTool.App` | Giao diện WPF: biểu tượng taskbar, bảng nút, menu, phím tắt, các cửa sổ. |
+| `tests/QuickTool.Tests` | Test phần lõi. |
+| `tests/QuickTool.Windows.Tests` | Đổi thử từng cài đặt trên máy thật rồi trả lại. |
+| `tests/QuickTool.E2E` | Bấm chuột và gõ phím vào `QuickTool.exe` đã đóng gói. |
 
 Mọi thứ người dùng đổi được đều là một `Setting`. Bảng nút, menu, phím tắt, logic và cửa sổ Cài đặt chỉ biết tới kiểu này, nên không cần sửa chúng khi thêm cài đặt.
 
 ## Thêm một cài đặt
 
 1. Kiểm tra trong [docs/cai-dat-windows.md](docs/cai-dat-windows.md) xem đã có ai xét chưa.
-2. Viết hàm `Read()` trong `src/DTool.Windows`, trả về `Setting` với giá trị đang có. Máy không có thiết bị thì không trả về gì.
+2. Viết hàm `Read()` trong `src/QuickTool.Windows`, trả về `Setting` với giá trị đang có. Máy không có thiết bị thì không trả về gì.
 3. Thêm hàm đó vào `WindowsSettings.Sources`. Thứ tự ở đây là thứ tự nút trong bảng.
 4. Đặt `Extra = true` nếu ít người cần, để bảng nút không bị dài.
 5. Thêm một dòng vào `docs/cai-dat-windows.md`, và vào bảng trong `README.md` nếu nó hiện sẵn.

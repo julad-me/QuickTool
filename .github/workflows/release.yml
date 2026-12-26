@@ -72,9 +72,9 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          name: DTool
+          name: QuickTool
       - name: Tạo thẻ và bản phát hành
         run: |
-          sha256sum DTool.exe | tee DTool.exe.sha256
-          gh release create "v$VERSION" DTool.exe DTool.exe.sha256 \
-            --target "$GITHUB_SHA" --title "DTool $VERSION" --generate-notes
+          sha256sum QuickTool.exe | tee QuickTool.exe.sha256
+          gh release create "v$VERSION" QuickTool.exe QuickTool.exe.sha256 \
+            --target "$GITHUB_SHA" --title "QuickTool $VERSION" --generate-notes
