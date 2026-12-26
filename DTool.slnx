@@ -2,9 +2,11 @@
   <Folder Name="/src/">
     <Project Path="src/DTool.App/DTool.App.csproj" />
     <Project Path="src/DTool.Core/DTool.Core.csproj" />
-    <Project Path="src/DTool.Probe/DTool.Probe.csproj" />
+    <Project Path="src/DTool.Windows/DTool.Windows.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/DTool.E2E/DTool.E2E.csproj" />
     <Project Path="tests/DTool.Tests/DTool.Tests.csproj" />
+    <Project Path="tests/DTool.Windows.Tests/DTool.Windows.Tests.csproj" />
   </Folder>
 </Solution>

@@ -8,7 +8,7 @@ static class Autostart
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     const string ValueName = "DTool";
 
-    static string Command => $"\"{Environment.ProcessPath}\" {App.BackgroundArgument}";
+    static string Command => $"\"{Environment.ProcessPath}\" {StartOptions.BackgroundArgument}";
 
     public static bool Enabled
     {

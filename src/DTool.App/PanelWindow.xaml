@@ -1,0 +1,184 @@
+﻿<Window x:Class="DTool.PanelWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:DTool" Title="DTool" Width="364"
+        SizeToContent="Height" WindowStyle="None" ResizeMode="NoResize" ShowInTaskbar="False" Topmost="True"
+        UseLayoutRounding="True">
+    <Window.Resources>
+        <local:KindTemplateSelector x:Key="RowTemplates">
+            <local:KindTemplateSelector.Range>
+                <DataTemplate>
+                    <StackPanel Margin="4,2" Background="Transparent" MouseWheel="OnWheel" ContextMenuOpening="OnItemMenu">
+                        <TextBlock x:Name="RangeName"
+                                   Text="{Binding Name}"
+                                   Style="{StaticResource Caption}"
+                                   Margin="4,4,0,0" />
+                        <DockPanel IsEnabled="{Binding CanRun}">
+                            <local:StateButton x:Name="Mute"
+                                               Style="{StaticResource IconButton}"
+                                               DataContext="{Binding Switch}"
+                                               IsChecked="{Binding IsOn, Mode=OneWay, FallbackValue=False}"
+                                               Pressed="OnRun"
+                                               ToolTip="{Binding ToolTip}"
+                                               AutomationProperties.Name="{Binding Name}">
+                                <local:Icon Glyph="{Binding Glyph}" />
+                            </local:StateButton>
+                            <Border x:Name="PlainIcon" Width="36" Height="36" Visibility="Collapsed">
+                                <local:Icon Glyph="{Binding Glyph}" />
+                            </Border>
+                            <TextBlock DockPanel.Dock="Right"
+                                       Text="{Binding Number}"
+                                       Width="30" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0" />
+                            <Slider Value="{Binding Number}"
+                                    Minimum="{Binding Min}"
+                                    Maximum="{Binding Max}"
+                                    SmallChange="2" LargeChange="10" IsMoveToPointEnabled="True" VerticalAlignment="Center" Margin="4,0"
+                                    AutomationProperties.Name="{Binding Name}" />
+                        </DockPanel>
+                    </StackPanel>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding ShowName}" Value="False">
+                            <Setter TargetName="RangeName" Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Switch}" Value="{x:Null}">
+                            <Setter TargetName="Mute" Property="Visibility" Value="Collapsed" />
+                            <Setter TargetName="PlainIcon" Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+            </local:KindTemplateSelector.Range>
+            <local:KindTemplateSelector.Choice>
+                <DataTemplate>
+                    <StackPanel Margin="4,4,4,6" Background="Transparent" ContextMenuOpening="OnItemMenu"
+                                IsEnabled="{Binding CanRun}">
+                        <TextBlock Text="{Binding Name}" Style="{StaticResource Caption}" Margin="4,0,0,4" />
+                        <Border CornerRadius="7" Padding="2" BorderThickness="1"
+                                Background="{DynamicResource ControlAltFillColorSecondaryBrush}"
+                                BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
+                            <Border Style="{StaticResource BusyFade}">
+                                <ItemsControl ItemsSource="{Binding Options}" Focusable="False">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <local:EvenPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <local:StateButton Style="{StaticResource Segment}"
+                                                               IsChecked="{Binding IsSelected, Mode=OneWay}"
+                                                               Pressed="OnOption"
+                                                               ToolTip="{Binding FullName}"
+                                                               AutomationProperties.Name="{Binding Label}" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </Border>
+                        </Border>
+                    </StackPanel>
+                </DataTemplate>
+            </local:KindTemplateSelector.Choice>
+        </local:KindTemplateSelector>
+    </Window.Resources>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <!--  Nền kính mờ của Windows hơi tối, nên phủ thêm một lớp để chữ dễ đọc trên mọi hình nền.  -->
+        <Border Grid.RowSpan="2" Opacity="0.6" Background="{DynamicResource SolidBackgroundFillColorBaseBrush}" />
+        <ScrollViewer x:Name="Scroller" VerticalScrollBarVisibility="Auto" Focusable="False">
+            <StackPanel x:Name="Body" Margin="12,12,12,8">
+                <StackPanel.RenderTransform>
+                    <TranslateTransform x:Name="Slide" />
+                </StackPanel.RenderTransform>
+
+                <Border x:Name="Welcome"
+                        Style="{StaticResource Card}"
+                        Margin="4,4,4,8" Visibility="Collapsed">
+                    <StackPanel>
+                        <TextBlock Text="Thiết lập nhanh" FontWeight="SemiBold" Margin="0,0,0,6" />
+                        <CheckBox x:Name="WantAutostart" Content="Khởi động cùng Windows"
+                                  Style="{StaticResource Switch}"
+                                  IsChecked="True" Margin="0,5" />
+                        <CheckBox x:Name="WantVisible" Content="Luôn hiện DTool cạnh đồng hồ"
+                                  Style="{StaticResource Switch}"
+                                  IsChecked="True" Margin="0,5" />
+                        <CheckBox x:Name="WantHdr" Content="Nút bật tắt HDR cạnh đồng hồ"
+                                  Style="{StaticResource Switch}"
+                                  IsChecked="True" Margin="0,5" />
+                        <CheckBox x:Name="WantAudio" Content="Nút đổi đầu ra âm thanh cạnh đồng hồ"
+                                  Style="{StaticResource Switch}"
+                                  IsChecked="True" Margin="0,5" />
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+                            <Button Content="Để sau" Click="OnWelcomeSkip" />
+                            <Button Content="Áp dụng"
+                                    Style="{DynamicResource AccentButtonStyle}"
+                                    Click="OnWelcomeApply" Margin="8,0,0,0" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+
+                <ItemsControl x:Name="Tiles" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="4" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <local:StateButton Style="{StaticResource Tile}"
+                                               IsChecked="{Binding IsOn, Mode=OneWay}"
+                                               IsEnabled="{Binding CanRun}"
+                                               Pressed="OnRun"
+                                               ToolTip="{Binding ToolTip}"
+                                               ToolTipService.ShowOnDisabled="True" ContextMenuOpening="OnItemMenu"
+                                               AutomationProperties.Name="{Binding Name}"
+                                               AutomationProperties.HelpText="{Binding Text}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <ItemsControl x:Name="Rows" Focusable="False" ItemTemplateSelector="{StaticResource RowTemplates}" />
+
+                <TextBlock Text="Logic của tôi" Style="{StaticResource Caption}" Margin="8,8,0,2" />
+                <ItemsControl x:Name="Logics" Focusable="False">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="2" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <local:StateButton Style="{StaticResource WideTile}"
+                                               IsChecked="{Binding IsOn, Mode=OneWay}"
+                                               IsEnabled="{Binding CanRun}"
+                                               Pressed="OnRun"
+                                               ToolTip="{Binding ToolTip}"
+                                               ToolTipService.ShowOnDisabled="True" ContextMenuOpening="OnItemMenu"
+                                               AutomationProperties.Name="{Binding Name}"
+                                               AutomationProperties.HelpText="{Binding Text}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Button Click="OnNewLogic" HorizontalAlignment="Stretch" Margin="4" AutomationProperties.Name="Tạo logic từ trạng thái hiện tại">
+                    <StackPanel Orientation="Horizontal">
+                        <local:Icon Glyph="&#xE710;" Size="12" Margin="0,0,8,0" />
+                        <TextBlock Text="Tạo logic từ trạng thái hiện tại" />
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </ScrollViewer>
+
+        <Border Grid.Row="1" BorderThickness="0,1,0,0" Padding="16,4,8,4" MinHeight="44"
+                Background="{DynamicResource LayerFillColorDefaultBrush}"
+                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right"
+                        Style="{StaticResource IconButton}"
+                        Click="OnSettings" ToolTip="Cài đặt DTool" AutomationProperties.Name="Cài đặt DTool">
+                    <local:Icon Glyph="&#xE713;" />
+                </Button>
+                <TextBlock x:Name="Hint"
+                           Style="{StaticResource Caption}"
+                           TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,4,8,4" AutomationProperties.LiveSetting="Assertive" />
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

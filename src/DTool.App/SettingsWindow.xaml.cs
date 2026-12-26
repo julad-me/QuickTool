@@ -1,112 +1,117 @@
+using System.Collections.ObjectModel;
+using System.Reflection;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Input;
 
 namespace DTool;
 
-/// <summary>Danh sách logic: thêm, sửa, xóa, sắp thứ tự.</summary>
+/// <summary>Một hàng trong cửa sổ Cài đặt.</summary>
+public sealed class ManageRow(string id) : Observable
+{
+    public string Id { get; } = id;
+    public bool IsLogic { get; } = id.StartsWith(Logic.IdPrefix, StringComparison.Ordinal);
+    public string Name { get; set => Set(ref field, value); } = "";
+    public string Glyph { get; set => Set(ref field, value); } = "";
+    public string Detail { get; set => Set(ref field, value); } = "";
+    public string? Hotkey { get; set => Set(ref field, value); }
+    public bool IsPinned { get; set => Set(ref field, value); }
+    public bool IsShown { get; set => Set(ref field, value); }
+
+    /// <summary>Bấm một lần là xong việc, nên đặt được phím tắt và ghim được cạnh đồng hồ. Thanh kéo thì không.</summary>
+    public bool CanRunInOneClick { get; set => Set(ref field, value); } = true;
+}
+
+/// <summary>Cài đặt của chính DTool: khởi động, logic, phím tắt và những gì hiện ở đâu.</summary>
 public partial class SettingsWindow : Window
 {
+    readonly App _app;
     readonly Controller _controller;
+    readonly ObservableCollection<ManageRow> _logics = [], _settings = [];
 
-    public SettingsWindow(Controller controller)
+    public SettingsWindow(App app)
     {
         InitializeComponent();
-        _controller = controller;
+        (_app, _controller) = (app, app.Controller);
+        (Logics.ItemsSource, Settings.ItemsSource) = (_logics, _settings);
+        Version.Text = "DTool " + Assembly.GetExecutingAssembly().GetName().Version?.ToString(3);
+        _controller.Changed += Sync;
+        Activated += (_, _) => Sync(); // Người dùng có thể vừa kéo biểu tượng bằng tay.
+        Closed += (_, _) => _controller.Changed -= Sync;
+        Sync();
+        _ = _controller.RefreshAsync();
+    }
+
+    void Sync()
+    {
+        var config = _controller.Config;
         StartWithWindows.IsChecked = Autostart.Enabled;
-        _controller.Changed += Reload;
-        Closed += (_, _) => _controller.Changed -= Reload;
-        Reload();
-    }
+        AlwaysVisible.IsChecked = _app.Tray.IsMainIconVisible;
+        PanelKey.Content = config.Hotkeys.GetValueOrDefault(Config.PanelId) ?? "Đặt phím";
+        NoLogic.Visibility = config.Logics.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        LogicKeyTitle.Visibility = LogicPinTitle.Visibility = config.Logics.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
-    Logic? Selected => List.SelectedItem as Logic;
-
-    void Reload()
-    {
-        var id = Selected?.Id;
-        List.ItemsSource = _controller.Logics;
-        List.SelectedItem = _controller.Logics.FirstOrDefault(l => l.Id == id);
-        UpdateButtons();
-    }
-
-    void UpdateButtons()
-    {
-        EditButton.IsEnabled = DeleteButton.IsEnabled = Selected is not null;
-        UpButton.IsEnabled = List.SelectedIndex > 0;
-        DownButton.IsEnabled = Selected is not null && List.SelectedIndex < List.Items.Count - 1;
-    }
-
-    void Save(List<Logic> logics)
-    {
-        try { _controller.Save(logics); }
-        catch (Exception e)
+        _logics.Sync(config.Logics, l => l.Id, r => r.Id, l => new ManageRow(l.Id), (row, logic) =>
         {
-            MessageBox.Show(this, $"Không lưu được: {e.Message}", "DTool", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-    }
-
-    async Task EditAsync(Logic? existing)
-    {
-        SystemSnapshot now;
-        try { now = await _controller.ReadAsync(); }
-        catch (Exception e)
+            (row.Name, row.Glyph, row.Detail) = (logic.Name, logic.Glyph, logic.Description);
+            SyncChoices(row, config);
+        });
+        // Cài đặt chỉ có một lựa chọn thì không có gì để đổi.
+        var settings = _controller.Settings.Where(s => s.Kind != SettingKind.Choice || s.Options.Count > 1).OrderBy(s => s.Group).ToList();
+        _settings.Sync(settings, s => s.Id, r => r.Id, s => new ManageRow(s.Id), (row, setting) =>
         {
-            MessageBox.Show(this, $"Không đọc được thiết bị: {e.Message}", "DTool", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
-        }
-
-        var editor = new EditorWindow(existing, now) { Owner = this };
-        if (editor.ShowDialog() != true || editor.Result is not { } logic) return;
-
-        var logics = _controller.Logics.ToList();
-        var index = logics.FindIndex(l => l.Id == logic.Id);
-        if (index >= 0) logics[index] = logic;
-        else logics.Add(logic);
-        Save(logics);
-        List.SelectedItem = _controller.Logics.FirstOrDefault(l => l.Id == logic.Id);
+            (row.Name, row.Glyph, row.Detail) = (setting.Name, setting.Glyph, setting.Problem ?? setting.Text);
+            row.IsShown = config.IsShown(setting);
+            row.CanRunInOneClick = setting.Kind != SettingKind.Range;
+            SyncChoices(row, config);
+        });
     }
 
-    void Move(int step)
+    static void SyncChoices(ManageRow row, Config config)
     {
-        if (Selected is not { } logic) return;
-        var logics = _controller.Logics.ToList();
-        var from = logics.IndexOf(logic);
-        var to = from + step;
-        if (to < 0 || to >= logics.Count) return;
-        (logics[from], logics[to]) = (logics[to], logics[from]);
-        Save(logics);
+        row.Hotkey = config.Hotkeys.GetValueOrDefault(row.Id);
+        row.IsPinned = config.Pinned.Contains(row.Id);
     }
 
-    async void OnAdd(object sender, RoutedEventArgs e) => await EditAsync(null);
+    static ManageRow RowOf(object sender) => (ManageRow)((FrameworkElement)sender).DataContext;
 
-    async void OnEdit(object sender, RoutedEventArgs e) => await EditAsync(Selected);
-
-    async void OnDoubleClick(object sender, MouseButtonEventArgs e)
+    /// <summary>Lưu lựa chọn mới rồi vẽ lại, để công tắc quay về đúng chỗ nếu không lưu được.</summary>
+    void Save(Config config)
     {
-        // Bấm đúp vào chỗ trống hoặc thanh cuộn thì không mở cửa sổ sửa.
-        if (ItemsControl.ContainerFromElement(List, (DependencyObject)e.OriginalSource) is ListBoxItem && Selected is { } logic) await EditAsync(logic);
+        _app.TrySave(config);
+        Sync();
     }
+
+    void OnHotkey(object sender, RoutedEventArgs e) => _app.AskHotkey(RowOf(sender).Id);
+
+    void OnPanelHotkey(object sender, RoutedEventArgs e) => _app.AskHotkey(Config.PanelId);
+
+    void OnPin(object sender, RoutedEventArgs e) => Save(_controller.Config.Pin(RowOf(sender).Id, !RowOf(sender).IsPinned));
+
+    void OnShow(object sender, RoutedEventArgs e) => Save(_controller.Config.Show(RowOf(sender).Id, !RowOf(sender).IsShown));
+
+    void OnUp(object sender, RoutedEventArgs e) => Save(_controller.Config.Move(RowOf(sender).Id, -1));
+
+    void OnDown(object sender, RoutedEventArgs e) => Save(_controller.Config.Move(RowOf(sender).Id, 1));
+
+    void OnAdd(object sender, RoutedEventArgs e) => _app.EditLogic(null);
+
+    void OnEdit(object sender, RoutedEventArgs e) => _app.EditLogic(_controller.FindLogic(RowOf(sender).Id));
 
     void OnDelete(object sender, RoutedEventArgs e)
     {
-        if (Selected is not { } logic) return;
-        if (MessageBox.Show(this, $"Xóa \"{logic.Name}\"?", "DTool", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
-            Save([.. _controller.Logics.Where(l => l.Id != logic.Id)]);
+        var row = RowOf(sender);
+        if (MessageBox.Show(this, $"Xóa logic \"{row.Name}\"?", "DTool", MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK)
+            Save(_controller.Config.Remove(row.Id));
     }
-
-    void OnUp(object sender, RoutedEventArgs e) => Move(-1);
-
-    void OnDown(object sender, RoutedEventArgs e) => Move(1);
-
-    void OnSelect(object sender, SelectionChangedEventArgs e) => UpdateButtons();
 
     void OnAutostart(object sender, RoutedEventArgs e)
     {
-        try { Autostart.Enabled = StartWithWindows.IsChecked == true; }
-        catch (Exception error)
-        {
-            StartWithWindows.IsChecked = Autostart.Enabled;
-            MessageBox.Show(this, $"Không đổi được: {error.Message}", "DTool", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
+        _app.TrySetAutostart(!Autostart.Enabled);
+        Sync();
+    }
+
+    void OnAlwaysVisible(object sender, RoutedEventArgs e)
+    {
+        _app.Tray.ShowMainIcon(!_app.Tray.IsMainIconVisible);
+        Sync();
     }
 }

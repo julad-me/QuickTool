@@ -2,90 +2,175 @@ namespace DTool.Tests;
 
 public class LogicEngineTests
 {
-    readonly FakeSystem _system = new();
-    LogicEngine Engine => new(_system);
+    static readonly Step HdrOn = new("hdr:X", "1", "HDR", "Bật"), Speakers = new("audio.output", "id-loa", "Đầu ra âm thanh", "Speakers (Realtek)");
 
-    static Logic Make(HdrAction? hdr = null, string? audioId = null, string audioName = "Speakers (Realtek)") =>
-        new("1", "Thử", hdr is { } a ? new HdrStep(a, "path-1", "VG27A") : null, audioId is null ? null : new AudioStep(audioId, audioName));
+    readonly FakeMachine _machine = new();
+    readonly LogicEngine _engine = new();
+
+    static Logic Make(params Step[] steps) => new("logic:1", "Xem phim", steps);
+
+    RunResult Run(Logic logic) => _engine.Run(logic, _machine.Now);
 
     [Fact]
-    public void Toggle_flips_hdr_each_run()
+    public void Every_step_is_applied_in_a_safe_order()
     {
-        var logic = Make(HdrAction.Toggle);
-        Assert.True(Engine.Run(logic).Ok);
-        Assert.True(_system.Displays[0].HdrOn);
-        Assert.True(Engine.Run(logic).Ok);
-        Assert.False(_system.Displays[0].HdrOn);
+        var logic = Make(HdrOn, new("audio.volume", "30", "Âm lượng", "30%"), new("rate:X", "165", "Tần số quét", "165 Hz"), Speakers);
+        var result = Run(logic);
+        Assert.Null(result.Error);
+        // Chọn thiết bị trước khi đặt âm lượng, và HDR sau tần số quét.
+        Assert.Equal(["audio.output=id-loa", "audio.volume=30", "rate:X=165", "hdr:X=1"], _machine.Calls);
+        Assert.True(LogicEngine.Inspect(logic, _machine.Now).Active);
     }
 
     [Fact]
-    public void Combined_logic_changes_both()
+    public void Running_an_active_logic_restores_what_was_before()
     {
-        Assert.True(Engine.Run(Make(HdrAction.On, "id-loa")).Ok);
-        Assert.Equal(["audio id-loa", "hdr VG27A True"], _system.Calls);
+        var logic = Make(HdrOn, Speakers);
+        Run(logic);
+        var result = Run(logic);
+        Assert.True(result.Restored);
+        Assert.Equal("0", _machine["hdr:X"]);
+        Assert.Equal("id-tai", _machine["audio.output"]);
     }
 
     [Fact]
-    public void Nothing_is_sent_when_already_in_place()
+    public void Restoring_leaves_alone_what_was_already_in_place()
     {
-        Assert.True(Engine.Run(Make(HdrAction.Off, "id-tai")).Ok);
-        Assert.Empty(_system.Calls);
+        _machine["audio.output"] = "id-loa";
+        var logic = Make(HdrOn, Speakers);
+        Run(logic);
+        Run(logic);
+        Assert.Equal("0", _machine["hdr:X"]);
+        Assert.Equal("id-loa", _machine["audio.output"]);
     }
 
     [Fact]
-    public void Missing_device_changes_nothing()
+    public void Restoring_does_not_flip_a_toggle_that_was_already_in_place()
     {
-        var result = Engine.Run(Make(HdrAction.On, "id-khac", "TV"));
-        Assert.Equal("Chưa kết nối TV", result.Error);
-        Assert.Empty(_system.Calls);
+        _machine["hdr:X"] = "1";
+        var logic = Make(HdrOn, Speakers);
+        Run(logic);
+        Run(logic);
+        Assert.Equal("1", _machine["hdr:X"]);
+        Assert.Equal("id-tai", _machine["audio.output"]);
     }
 
     [Fact]
-    public void Device_with_new_id_is_found_by_name() => Assert.True(Engine.Run(Make(audioId: "id-cu")).Ok);
-
-    [Fact]
-    public void Two_devices_with_the_same_name_are_not_guessed()
+    public void Restoring_the_resolution_restores_the_refresh_rate_it_dragged_along()
     {
-        _system.Outputs.Add(new("id-loa-2", "Speakers (Realtek)", false));
-        Assert.False(Engine.Run(Make(audioId: "id-cu")).Ok);
-        Assert.Empty(_system.Calls);
+        _machine["rate:X"] = "165";
+        _machine.Change("resolution:X", s => s with
+        {
+            // Như màn hình thật: mức 165 Hz không có ở độ phân giải thấp nên rơi xuống 60.
+            Apply = value => (_machine["resolution:X"], _machine["rate:X"]) = (value, "60"),
+        });
+        var logic = Make(new Step("resolution:X", "1920x1080", "Độ phân giải", "1920 × 1080"));
+        Run(logic);
+        Assert.Equal("60", _machine["rate:X"]);
+        Run(logic);
+        Assert.Equal(("2560x1440", "165"), (_machine["resolution:X"], _machine["rate:X"]));
     }
 
     [Fact]
-    public void Failure_names_what_already_changed()
+    public void Running_again_after_a_manual_change_still_remembers_the_first_values()
     {
-        _system.RefuseHdr = true;
-        Assert.Equal("Windows không bật HDR trên VG27A. Phần đã đổi: âm thanh.", Engine.Run(Make(HdrAction.On, "id-loa")).Error);
+        var logic = Make(HdrOn, Speakers);
+        Run(logic);
+        _machine["hdr:X"] = "0";
+        Run(logic);
+        Assert.True(Run(logic).Restored);
+        Assert.Equal("id-tai", _machine["audio.output"]);
     }
 
     [Fact]
-    public void Audio_failure_stops_before_hdr()
+    public void Active_logic_with_unknown_history_flips_its_toggles()
     {
-        _system.RefuseAudio = true;
-        Assert.False(Engine.Run(Make(HdrAction.On, "id-loa")).Ok);
-        Assert.Equal(["audio id-loa"], _system.Calls);
-    }
-
-    [Theory]
-    [InlineData(HdrAction.On, null, false)]
-    [InlineData(HdrAction.Off, null, true)]
-    [InlineData(HdrAction.Toggle, null, false)]
-    [InlineData(null, "id-tai", true)]
-    [InlineData(null, "id-loa", false)]
-    [InlineData(HdrAction.Off, "id-tai", true)]
-    [InlineData(HdrAction.Off, "id-loa", false)]
-    [InlineData(HdrAction.On, "id-tai", false)]
-    public void Active_only_when_every_part_matches(HdrAction? hdr, string? audio, bool active) =>
-        Assert.Equal(active, LogicEngine.Inspect(Make(hdr, audio), _system.Read()).Active);
-
-    [Fact]
-    public void Display_without_hdr_is_a_problem()
-    {
-        _system.Displays = [new("VG27A", "path-1", false, false, null)];
-        Assert.NotNull(LogicEngine.Inspect(Make(HdrAction.On), _system.Read()).Problem);
+        _machine["hdr:X"] = "1";
+        Assert.True(Run(Make(HdrOn)).Restored);
+        Assert.Equal("0", _machine["hdr:X"]);
     }
 
     [Fact]
-    public void Defaults_cover_hdr_and_every_output() =>
-        Assert.Equal(["Bật/tắt HDR", "HyperX", "Realtek"], Logic.Defaults(_system.Read()).Select(l => l.Name));
+    public void Active_logic_that_cannot_be_undone_says_so()
+    {
+        _machine["audio.output"] = "id-loa";
+        Assert.Contains("đang được dùng rồi", Run(Make(Speakers)).Error);
+        Assert.Empty(_machine.Calls);
+    }
+
+    [Fact]
+    public void Missing_setting_changes_nothing()
+    {
+        var logic = Make(Speakers, new Step("hdr:TV", "1", "HDR LG TV", "Bật"));
+        Assert.Equal("Chưa thấy HDR LG TV", LogicEngine.Inspect(logic, _machine.Now).Problem);
+        Assert.Equal("Chưa thấy HDR LG TV.", Run(logic).Error);
+        Assert.Empty(_machine.Calls);
+    }
+
+    [Fact]
+    public void Missing_option_changes_nothing()
+    {
+        Assert.Equal("Đầu ra âm thanh: chưa có TV (LG).", Run(Make(HdrOn, new Step("audio.output", "id-tv", "Đầu ra âm thanh", "TV (LG)"))).Error);
+        Assert.Empty(_machine.Calls);
+    }
+
+    [Fact]
+    public void Device_with_a_new_id_is_found_by_its_full_name()
+    {
+        Assert.Null(Run(Make(Speakers with { Value = "id-cũ" })).Error);
+        Assert.Equal("id-loa", _machine["audio.output"]);
+    }
+
+    [Fact]
+    public void Two_devices_with_the_same_name_are_never_guessed()
+    {
+        _machine.Change("audio.output", s => s with { Options = [.. s.Options, new Option("id-loa-2", "Speakers") { FullName = "Speakers (Realtek)" }] });
+        Assert.NotNull(Run(Make(Speakers with { Value = "id-cũ" })).Error);
+        Assert.Empty(_machine.Calls);
+    }
+
+    [Fact]
+    public void Refresh_rate_may_only_exist_at_the_resolution_set_by_the_same_logic()
+    {
+        var rate = new Step("rate:X", "240", "Tần số quét", "240 Hz");
+        Assert.NotNull(Run(Make(rate)).Error);
+        Assert.Null(Run(Make(rate, new Step("resolution:X", "1920x1080", "Độ phân giải", "1920 × 1080"))).Error);
+        Assert.Equal(["resolution:X=1920x1080", "rate:X=240"], _machine.Calls);
+    }
+
+    [Fact]
+    public void Failure_reports_what_was_already_changed()
+    {
+        _machine.Stuck.Add("hdr:X");
+        var result = Run(Make(HdrOn, Speakers));
+        Assert.Equal("Windows không đổi HDR sang Bật. Phần đã đổi: Đầu ra âm thanh.", result.Error);
+        Assert.Equal("audio.output", Assert.Single(result.Changes).Setting.Id);
+    }
+
+    [Fact]
+    public void Exception_becomes_an_error_with_the_setting_name()
+    {
+        _machine.Change("hdr:X", s => s with { Apply = _ => throw new InvalidOperationException("hỏng.") });
+        Assert.Equal("HDR: hỏng.", Run(Make(HdrOn)).Error);
+    }
+
+    [Fact]
+    public void Blocked_setting_shows_the_reason()
+    {
+        _machine.Change("hdr:X", s => s with { Problem = "bị khóa" });
+        Assert.Equal("HDR: bị khóa", LogicEngine.Inspect(Make(HdrOn), _machine.Now).Problem);
+    }
+
+    [Fact]
+    public void Empty_logic_cannot_run() => Assert.Equal("Logic chưa có thay đổi nào.", Run(Make()).Error);
+
+    [Fact]
+    public void Volume_rounded_by_the_device_still_counts_as_active()
+    {
+        _machine["audio.volume"] = "31";
+        Assert.True(LogicEngine.Inspect(Make(new Step("audio.volume", "30", "Âm lượng", "30%")), _machine.Now).Active);
+    }
+
+    [Fact]
+    public void Name_is_suggested_from_the_steps() => Assert.Equal("HDR + Speakers + Tắt Mic", Logic.SuggestName([HdrOn, Speakers, new("mic.on", "0", "Mic", "Tắt")]));
 }
