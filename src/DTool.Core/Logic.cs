@@ -2,42 +2,32 @@ using System.Text.Json.Serialization;
 
 namespace DTool;
 
-public enum HdrAction { On, Off, Toggle }
-
-/// <summary>Bước đổi HDR. Tên màn hình được lưu để hiển thị và để tìm lại khi đường dẫn thiết bị thay đổi.</summary>
-public sealed record HdrStep(HdrAction Action, string DevicePath, string DisplayName);
-
-/// <summary>Bước chuyển đầu ra âm thanh.</summary>
-public sealed record AudioStep(string DeviceId, string DeviceName);
-
-/// <summary>Một logic do người dùng đặt: một nút chạy một hoặc nhiều thay đổi.</summary>
-public sealed record Logic(string Id, string Name, HdrStep? Hdr, AudioStep? Audio)
+/// <summary>Một thay đổi trong logic: đặt cài đặt <paramref name="Setting"/> thành <paramref name="Value"/>.</summary>
+/// <param name="Name">Tên cài đặt lúc lưu, để còn hiển thị khi thiết bị đang rút.</param>
+/// <param name="Label">Tên đầy đủ của giá trị lúc lưu, để hiển thị và để tìm lại thiết bị khi mã của nó thay đổi.</param>
+public sealed record Step(string Setting, string Value, string Name, string Label)
 {
-    public static string NewId() => Guid.NewGuid().ToString("N");
+    public static Step From(Setting setting, string value) =>
+        new(setting.Id, value, setting.Name, setting.Options.FirstOrDefault(o => o.Value == value)?.FullName ?? setting.TextOf(value));
+}
+
+/// <summary>Một logic do người dùng đặt: bấm một lần để đổi nhiều cài đặt, bấm lần nữa để trả lại như trước.</summary>
+public sealed record Logic(string Id, string Name, IReadOnlyList<Step> Steps)
+{
+    public const string IdPrefix = "logic:", DefaultGlyph = "\uE945";
+
+    public string Glyph { get; init; } = DefaultGlyph;
+
+    public static string NewId() => IdPrefix + Guid.NewGuid().ToString("N");
 
     /// <summary>Mô tả ngắn các việc logic sẽ làm.</summary>
     [JsonIgnore]
-    public string Description
-    {
-        get
-        {
-            var parts = new List<string>();
-            if (Hdr is not null)
-                parts.Add(Hdr.Action switch { HdrAction.On => "Bật", HdrAction.Off => "Tắt", _ => "Bật/tắt" } + $" HDR {Hdr.DisplayName}");
-            if (Audio is not null) parts.Add($"Âm thanh: {Audio.DeviceName}");
-            return string.Join(" · ", parts);
-        }
-    }
+    public string Description => string.Join(" · ", Steps.Select(s => $"{s.Name}: {s.Label}"));
 
-    /// <summary>Bộ logic ban đầu, tạo từ thiết bị đang có trên máy.</summary>
-    public static List<Logic> Defaults(SystemSnapshot system)
-    {
-        var hdr = system.Displays.Where(d => d.HdrSupported).ToList();
-        return
-        [
-            .. hdr.Select(d => new Logic(NewId(), hdr.Count == 1 ? "Bật/tắt HDR" : $"Bật/tắt HDR {d.Name}",
-                new HdrStep(HdrAction.Toggle, d.DevicePath, d.Name), null)),
-            .. system.Outputs.Select(o => new Logic(NewId(), o.ShortName, null, new AudioStep(o.Id, o.Name))),
-        ];
-    }
+    /// <summary>Tên gợi ý khi người dùng không đặt tên.</summary>
+    public static string SuggestName(IEnumerable<Step> steps) =>
+        string.Join(" + ", steps.Take(3).Select(s => s.Label is "Bật" ? s.Name : s.Label is "Tắt" ? $"Tắt {s.Name}" : ShortLabel(s.Label)));
+
+    // "Headphones (Logitech G Pro)" thành "Headphones".
+    static string ShortLabel(string label) => label.IndexOf(" (", StringComparison.Ordinal) is > 0 and var open ? label[..open] : label;
 }

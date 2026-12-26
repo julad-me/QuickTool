@@ -1,99 +1,188 @@
+using System.Runtime.InteropServices;
 using System.Windows;
-using Forms = System.Windows.Forms;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
+using System.Windows.Media;
+using Microsoft.Win32;
 
 namespace DTool;
 
-/// <summary>Biểu tượng ở khay: chuột phải mở menu logic, chuột trái mở bảng nút.</summary>
-sealed class Tray : IDisposable
+/// <summary>Các biểu tượng cạnh đồng hồ: một cái chính để mở bảng nút, và một cái cho mỗi mục người dùng đã ghim.</summary>
+public sealed class Tray : IDisposable
 {
-    readonly Controller _controller;
-    readonly Forms.NotifyIcon _icon;
-    readonly Forms.ContextMenuStrip _menu = new() { ShowItemToolTips = true };
-    readonly Flyout _flyout;
-    SettingsWindow? _settings;
+    const ushort MainId = 1;
 
-    public Tray(Controller controller)
+    readonly App _app;
+    readonly HostWindow _host;
+    readonly TrayIcon _main;
+    readonly Dictionary<string, (TrayIcon Icon, string Look)> _pinned = [];
+
+    internal Tray(App app, HostWindow host)
     {
-        _controller = controller;
-        Forms.Application.SetColorMode(Forms.SystemColorMode.System);
-        _flyout = new Flyout(controller, ShowSettings);
-
-        _menu.Opening += (_, e) =>
+        (_app, _host) = (app, host);
+        _main = host.CreateIcon(MainId);
+        host.TrayClicked += OnClick;
+        host.TaskbarRestarted += () =>
         {
-            BuildMenu();
-            e.Cancel = false; // WinForms tự hủy khi menu còn trống lúc sắp mở.
+            _main.AddAgain();
+            foreach (var (icon, _) in _pinned.Values) icon.AddAgain();
         };
-
-        using var icon = Application.GetResourceStream(new Uri("pack://application:,,,/app.ico")).Stream;
-        _icon = new Forms.NotifyIcon
-        {
-            Icon = new System.Drawing.Icon(icon, Forms.SystemInformation.SmallIconSize),
-            Text = "DTool",
-            ContextMenuStrip = _menu,
-            Visible = true,
-        };
-        _icon.MouseUp += (_, e) =>
-        {
-            if (e.Button == Forms.MouseButtons.Left) _flyout.Toggle();
-        };
+        app.Controller.Changed += Update;
+        ShowMain();
+        Update();
     }
 
-    public void ShowError(string message) => _icon.ShowBalloonTip(5000, "DTool", message, Forms.ToolTipIcon.Warning);
-
-    public void ShowSettings()
+    static bool TaskbarIsLight
     {
-        if (_settings is null)
+        get
         {
-            _settings = new SettingsWindow(_controller);
-            _settings.Closed += (_, _) => _settings = null;
-            _settings.Show();
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            return key?.GetValue("SystemUsesLightTheme") is 1;
         }
-        if (_settings.WindowState == WindowState.Minimized) _settings.WindowState = WindowState.Normal;
-        _settings.Activate();
     }
 
-    void BuildMenu()
+    static int IconSize => Math.Max(16, GetSystemMetricsForDpi(49, GetDpiForSystem())); // SM_CXSMICON
+
+    public bool IsMainIconVisible => TaskbarCorner.IsVisible(MainId) == true;
+
+    /// <summary>Đưa biểu tượng chính ra hẳn taskbar, hoặc cất lại vào mũi tên ^.</summary>
+    public void ShowMainIcon(bool visible) => TaskbarCorner.SetVisible(MainId, visible);
+
+    void ShowMain()
     {
-        while (_menu.Items.Count > 0) _menu.Items[0].Dispose();
-
-        try
+        var stream = Application.GetResourceStream(new Uri("pack://application:,,,/app.ico")).Stream;
+        using (stream)
         {
-            var now = _controller.Read();
-            foreach (var logic in _controller.Logics)
-            {
-                var state = LogicEngine.Inspect(logic, now);
-                _menu.Items.Add(new Forms.ToolStripMenuItem(Escape(logic.Name), null, async (_, _) => await RunAsync(logic))
-                {
-                    Checked = state.Active,
-                    Enabled = state.Problem is null,
-                    ToolTipText = state.Text,
-                });
-            }
+            var decoder = System.Windows.Media.Imaging.BitmapDecoder.Create(stream, default, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+            var size = IconSize;
+            var frame = decoder.Frames.OrderBy(f => f.PixelWidth).FirstOrDefault(f => f.PixelWidth >= size) ?? decoder.Frames.MaxBy(f => f.PixelWidth)!;
+            _main.Show(Icon.ToHandle(frame), "DTool");
         }
-        catch (Exception e)
-        {
-            _menu.Items.Add(new Forms.ToolStripMenuItem($"Không đọc được thiết bị: {Escape(e.Message)}") { Enabled = false });
-        }
-        if (_menu.Items.Count == 0) _menu.Items.Add(new Forms.ToolStripMenuItem("Chưa có logic nào") { Enabled = false });
-
-        _menu.Items.Add(new Forms.ToolStripSeparator());
-        _menu.Items.Add(new Forms.ToolStripMenuItem("Cài đặt...", null, (_, _) => ShowSettings()));
-        _menu.Items.Add(new Forms.ToolStripMenuItem("Thoát DTool", null, (_, _) => Application.Current.Shutdown()));
     }
 
-    async Task RunAsync(Logic logic)
+    /// <summary>Thêm, bớt và vẽ lại biểu tượng của các mục đã ghim.</summary>
+    void Update()
     {
-        var result = await _controller.RunAsync(logic);
-        if (!result.Ok) ShowError($"{logic.Name}: {result.Error}");
+        var pinned = _app.Controller.Config.Pinned;
+        foreach (var id in _pinned.Keys.Except(pinned).ToList())
+        {
+            _pinned[id].Icon.Dispose();
+            _pinned.Remove(id);
+        }
+        foreach (var id in pinned)
+        {
+            if (Describe(id) is not var (glyph, tip, isOn)) continue;
+            var light = TaskbarIsLight;
+            var look = $"{glyph}|{tip}|{isOn}|{light}|{IconSize}";
+            var isNew = !_pinned.TryGetValue(id, out var current);
+            if (!isNew && current.Look == look) continue;
+
+            var icon = isNew ? _host.CreateIcon(NewNumber(id)) : current.Icon;
+            var color = light ? Colors.Black : Colors.White;
+            if (!isOn) color.A = 0x80;
+            icon.Show(Icon.ToHandle(Icon.Draw(glyph, IconSize, color)), tip);
+            _pinned[id] = (icon, look);
+            if (isNew) PutOnTaskbar(icon.Id);
+        }
     }
 
-    // Trong menu WinForms, một dấu & là ký hiệu phím tắt.
-    static string Escape(string text) => text.Replace("&", "&&");
+    /// <summary>Ghim là để thấy ngay, nên đưa biểu tượng ra hẳn taskbar. Windows cần một lúc để ghi nhận biểu tượng mới.</summary>
+    static async void PutOnTaskbar(ushort number)
+    {
+        for (var i = 0; i < 10; i++)
+        {
+            await Task.Delay(300);
+            // Đã có giá trị nghĩa là người dùng hoặc DTool từng chọn, khi đó giữ nguyên lựa chọn ấy.
+            if (TaskbarCorner.IsVisible(number) is not { } visible) continue;
+            if (!visible) TaskbarCorner.SetVisible(number, true);
+            return;
+        }
+    }
+
+    (string Glyph, string Tip, bool IsOn)? Describe(string id)
+    {
+        if (_app.Controller.FindLogic(id) is { } logic)
+        {
+            var state = LogicEngine.Inspect(logic, _app.Controller.Settings);
+            return (logic.Glyph, $"{logic.Name}: {state.Problem ?? (state.Active ? "đang dùng" : "bấm để áp dụng")}", state.Active);
+        }
+        // Thiết bị đang rút thì giữ nguyên biểu tượng cũ, mờ đi.
+        return _app.Controller.Find(id) is { } setting
+            ? (setting.CurrentGlyph, setting.Kind == SettingKind.Action ? setting.Name : $"{setting.Name}: {setting.Text}", setting.Kind != SettingKind.Toggle || setting.IsOn)
+            : null;
+    }
+
+    /// <summary>Số cố định theo mã của mục, để Windows nhớ đúng vị trí từng biểu tượng sau khi mở lại máy.</summary>
+    ushort NewNumber(string id)
+    {
+        var hash = 2166136261u; // FNV-1a
+        foreach (var c in id) hash = (hash ^ c) * 16777619;
+        var number = (ushort)(100 + hash % 60000);
+        while (_pinned.Values.Any(p => p.Icon.Id == number)) number++;
+        return number;
+    }
+
+    void OnClick(ushort number, bool right)
+    {
+        if (number == MainId)
+        {
+            if (right) Open(MainMenu());
+            else _app.Panel.Toggle();
+            return;
+        }
+        var id = _pinned.FirstOrDefault(p => p.Value.Icon.Id == number).Key;
+        if (id is null) return;
+        if (right) Open(ItemMenu.ForPinned(_app, id));
+        else _app.RunAndReport(id);
+    }
+
+    ContextMenu MainMenu()
+    {
+        var menu = new ContextMenu();
+        var controller = _app.Controller;
+        foreach (var logic in controller.Config.Logics)
+        {
+            var state = LogicEngine.Inspect(logic, controller.Settings);
+            var item = ItemMenu.Add(menu, logic.Glyph, logic.Name, () => _app.RunAndReport(logic.Id), state.Active);
+            item.IsEnabled = state.Problem is null;
+            item.ToolTip = state.Problem ?? logic.Description;
+            ToolTipService.SetShowOnDisabled(item, true);
+        }
+        foreach (var setting in controller.Settings.Where(s => s.InMenu))
+        {
+            if (menu.Items.Count > 0 && (setting.Kind == SettingKind.Choice || menu.Items.Count == controller.Config.Logics.Count)) menu.Items.Add(new Separator());
+            if (setting.Kind == SettingKind.Choice) ItemMenu.AddOptions(menu, _app, setting);
+            else ItemMenu.Add(menu, setting.CurrentGlyph, setting.Name, () => _app.RunAndReport(setting.Id), setting.IsOn);
+        }
+        if (menu.Items.Count > 0) menu.Items.Add(new Separator());
+        ItemMenu.Add(menu, "\uE710", "Tạo logic...", () => _app.EditLogic(null));
+        ItemMenu.Add(menu, "\uE713", "Cài đặt DTool...", _app.ShowSettings);
+        ItemMenu.Add(menu, "\uE711", "Thoát DTool", _app.Shutdown);
+        return menu;
+    }
+
+    static void Open(ContextMenu menu)
+    {
+        menu.Placement = PlacementMode.MousePoint;
+        menu.IsOpen = true;
+        // Không đưa menu lên trước thì nó không tự đóng khi bấm ra ngoài.
+        if (PresentationSource.FromVisual(menu) is HwndSource source) SetForegroundWindow(source.Handle);
+    }
 
     public void Dispose()
     {
-        _icon.Visible = false; // Không ẩn thì biểu tượng còn sót lại trên khay.
-        _icon.Dispose();
-        _menu.Dispose();
+        _app.Controller.Changed -= Update;
+        _main.Dispose(); // Không xóa thì biểu tượng còn sót lại trên taskbar.
+        foreach (var (icon, _) in _pinned.Values) icon.Dispose();
     }
+
+    [DllImport("user32.dll")]
+    static extern bool SetForegroundWindow(nint window);
+
+    [DllImport("user32.dll")]
+    static extern uint GetDpiForSystem();
+
+    [DllImport("user32.dll")]
+    static extern int GetSystemMetricsForDpi(int index, uint dpi);
 }
